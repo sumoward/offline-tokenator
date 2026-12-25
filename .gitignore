@@ -8,3 +8,6 @@ evals/regressions/*
 *.db-wal
 *.db-shm
 .env
+.agents/
+memory/
+vault/
