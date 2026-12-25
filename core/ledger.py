@@ -90,7 +90,12 @@ class Ledger:
         with db.lock:
             db.conn.executescript(SCHEMA)
 
-    def append(self, **entry) -> int:
+    def append(self, *, check=None, **entry):
+        """Add an entry and return its id, unless check fails.
+
+        check runs in the same write transaction. If it returns a failure code, the
+        entry is recorded as blocked and that code is returned instead of the id.
+        """
         unknown = set(entry) - set(FIELDS)
         if unknown:
             raise ValueError(f"unknown ledger fields: {sorted(unknown)}")
@@ -108,6 +113,9 @@ class Ledger:
         if row["dispatch_mode"] == "cloud_escalated" and row["model_used"] == "none":
             raise ValueError("cloud escalation must record the model")
         with self.db.transaction() as conn:
+            failure = check() if check else None
+            if failure:
+                row.update(outcome="blocked", failure_code=failure)
             last = conn.execute("SELECT entry_hash FROM ledger_entries ORDER BY id DESC LIMIT 1").fetchone()
             prev = last["entry_hash"] if last else GENESIS
             columns = (*FIELDS, "prev_hash", "entry_hash")
@@ -115,7 +123,7 @@ class Ledger:
             cursor = conn.execute(
                 f"INSERT INTO ledger_entries ({','.join(columns)}) VALUES ({','.join('?' * len(columns))})", values
             )
-            return cursor.lastrowid
+            return failure or cursor.lastrowid
 
     def entries(self) -> list[dict]:
         return [dict(r) for r in self.db.query("SELECT * FROM ledger_entries ORDER BY id")]

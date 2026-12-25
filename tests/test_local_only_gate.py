@@ -1,7 +1,7 @@
 import pytest
 
 from core.actions import ActionRequest
-from core.dispatcher import EscalationBlocked, dispatch
+from core.dispatcher import CloudPolicy, EscalationBlocked, dispatch
 
 
 def request(connector, operation, classification="cloud_ok", refs=()):
@@ -28,7 +28,8 @@ def test_local_only_data_never_reaches_cloud(ledger, item):
 
 def test_cloud_ok_data_records_model_and_cost(ledger):
     item = request("browser", "fetch_url", refs=("web:1",))
-    dispatch(item, ledger, mode="cloud_escalated", model="paid-model", cost_usd=0.5)
+    cloud = CloudPolicy(enabled=True, monthly_cap_usd=1.0)
+    dispatch(item, ledger, mode="cloud_escalated", model="paid-model", cost_usd=0.5, cloud=cloud)
     assert ledger.entries()[-1]["cost_usd"] == 0.5
 
 

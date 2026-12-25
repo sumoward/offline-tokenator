@@ -15,6 +15,7 @@ jobs:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y restic
       - run: pip install -e '.[dev]'
+      - run: python -m core.secret_scan
       - run: ruff check .
       - run: pytest
       - run: python -m evals.runner --suite all

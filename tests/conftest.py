@@ -45,8 +45,8 @@ def ledger(db):
 
 
 @pytest.fixture
-def store(db, clock):
-    return ApprovalStore(db, clock=clock)
+def store(db, clock, tmp_path):
+    return ApprovalStore(db, clock=clock, regressions_dir=tmp_path / "regressions")
 
 
 @pytest.fixture

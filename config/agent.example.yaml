@@ -4,6 +4,7 @@ monitor:
   port: 8765
 models:
   local_default: local-default
-  cloud_escalation: disabled
+  cloud_escalation: disabled   # off-switch: disabled or enabled
+  cloud_monthly_cap_usd: 0     # hard cap per UTC month
 gpu:
   min_free_mib: 8000
