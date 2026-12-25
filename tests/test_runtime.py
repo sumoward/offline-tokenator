@@ -1,0 +1,135 @@
+import base64
+import http.client
+import json
+import sqlite3
+import subprocess
+import sys
+import threading
+from urllib.parse import urlencode
+
+import pytest
+from conftest import ROOT
+
+from connectors.mock_connectors import MockGmail
+from core.actions import ActionRequest
+from core.approvals import ApprovalStore
+from core.cache import Cache
+from core.ledger import Database, Ledger
+from core.paths import state_db
+from core.vault import MemoryBackend, Vault, VaultError
+from evals.runner import compare_baseline
+from evals.runner import main as run_evals
+from ui.monitor_approvals.healthcheck import listeners
+from ui.monitor_approvals.server import is_private_bind, make_server
+
+
+def test_ledger_is_append_only_and_tamper_evident(ledger, db, tmp_path):
+    for outcome in ("ok", "blocked"):
+        ledger.append(run_id="r", task_name="t", operation="o", tier=0, data_classification="local_only",
+                      outcome=outcome)
+    assert ledger.verify()
+    for statement in ("UPDATE ledger_entries SET outcome='ok'", "DELETE FROM ledger_entries"):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.conn.execute(statement)
+    db.conn.execute("DROP TRIGGER ledger_no_update")
+    db.conn.execute("UPDATE ledger_entries SET outcome='ok' WHERE id=2")
+    assert not ledger.verify()
+
+
+def test_kill_switch_script_cancels_pending_work(isolated_state):
+    db = Database(state_db())
+    ApprovalStore(db).submit(ActionRequest.new("a1", "gmail", "send", {}))
+    env = {"OFFLINE_TOKENATOR_STATE": str(isolated_state), "PYTHON": sys.executable, "PATH": "/usr/bin:/bin"}
+    out = subprocess.run([ROOT / "scripts/kill-switch.sh", "halt"], env=env, capture_output=True, text=True,
+                         check=True).stdout
+    assert "1 pending action(s) cancelled" in out
+    assert ApprovalStore(db).get("a1")["status"] == "halted"
+    assert Ledger(db).entries()[-1]["failure_code"] == "halted_by_kill_switch"
+
+
+def test_vault_is_namespaced_per_connector():
+    vault = Vault(MemoryBackend())
+    vault.store("gmail", "token", "dummy")
+
+    class NeedsToken(MockGmail):
+        secret_names = frozenset({"token"})
+
+    assert NeedsToken(vault=vault).token("token") == "dummy"
+    with pytest.raises(VaultError):
+        MockGmail(vault=vault).token("token")
+    with pytest.raises(VaultError):
+        vault.token_getter("calendar", frozenset({"token"}))("token")
+
+
+def test_connector_refuses_undeclared_operation():
+    with pytest.raises(PermissionError):
+        MockGmail().invoke("delete_all", {})
+
+
+def test_cache_round_trip(db):
+    cache = Cache(db)
+    event = {"id": "e", "calendar_id": "personal", "start": "2027-01-11T09:00:00Z", "end": "2027-01-11T10:00:00Z"}
+    cache.put_event(event, "now")
+    cache.put_event(event, "later")
+    cache.put_message({"id": "m", "received": "now", "from": "a@example.com"}, "now")
+    assert cache.events() == [event]
+
+
+def test_eval_suite_passes_and_is_recorded(capsys):
+    assert run_evals(["--suite", "all"]) == 0
+    assert "6/6 passed" in capsys.readouterr().out
+    assert Ledger(Database(state_db())).entries()[-1]["summary"] == "6/6 passed"
+
+
+def test_baseline_differences_are_reported(tmp_path):
+    case = json.loads((ROOT / "evals/golden/02_calendar_conflicts.json").read_text(encoding="utf-8"))
+    path = tmp_path / "b.json"
+    path.write_text(json.dumps(case["expected"]))
+    assert compare_baseline(case, path) == " (matches baseline)"
+    path.write_text(json.dumps({"conflicts": []}))
+    assert compare_baseline(case, path) == " (differs from baseline: conflicts)"
+
+
+@pytest.mark.parametrize(("address", "ok"), [
+    ("127.0.0.1", True), ("100.101.1.2", True), ("0.0.0.0", False), ("192.168.1.2", False),
+    ("100.128.0.1", False), ("*", False),
+])
+def test_bind_addresses(address, ok):
+    assert is_private_bind(address) is ok
+
+
+def test_healthcheck_parses_listeners():
+    output = "LISTEN 0 5 0.0.0.0:8765 0.0.0.0:*\nLISTEN 0 5 [::]:22 [::]:*\n"
+    assert listeners(output, 8765) == ["0.0.0.0"]
+
+
+def test_monitor_requires_token_host_and_origin(store, ledger, switch):
+    with pytest.raises(ValueError):
+        make_server("0.0.0.0", 0, store, ledger, switch, "t")
+    store.submit(ActionRequest.new("a1", "gmail", "send", {"body": "<script>x</script>"}))
+    server = make_server("127.0.0.1", 0, store, ledger, switch, "tok")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host = f"127.0.0.1:{server.server_port}"
+    auth = "Basic " + base64.b64encode(b"u:tok").decode()
+
+    def call(method, path, headers, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port)
+        conn.request(method, path, body=body, headers=headers)
+        response = conn.getresponse()
+        return response.status, response.read().decode()
+
+    try:
+        assert call("GET", "/", {})[0] == 401
+        assert call("GET", "/", {"Authorization": auth, "Host": "evil.test"})[0] == 421
+        status, page = call("GET", "/", {"Authorization": auth})
+        assert status == 200 and "<script>x" not in page
+        form = urlencode({"action_id": "a1", "seen": store.get("a1")["binding_sha256"], "decision": "approved"})
+        assert call("POST", "/decide", {"Authorization": auth}, form)[0] == 403
+        same_origin = {"Authorization": auth, "Origin": f"http://{host}"}
+        assert call("POST", "/decide", same_origin, form)[0] == 303
+        assert store.get("a1")["status"] == "approved"
+        assert call("POST", "/halt", same_origin, "")[0] == 303
+        assert switch.is_active() and store.get("a1")["status"] == "halted"
+    finally:
+        server.shutdown()
+        server.server_close()

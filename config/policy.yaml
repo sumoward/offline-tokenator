@@ -1,0 +1,21 @@
+# Precedence is deny > ask > allow. Entries are exact operation names; wildcards are rejected.
+# Tiers are fixed in core/actions.py. Tier 2 and 3 can never be listed under allow, and
+# payment execution is blocked in code.
+rules:
+  deny: []
+  ask: []
+  allow: []          # tier 1 only, after eval and injection gates pass
+
+allowed_auto_tasks: []
+
+# Exact hostnames that untrusted content may cause a fetch from.
+domain_allowlist: []
+
+# A connector or scope missing here is paused as needs_review.
+reviewed_connectors:
+  calendar: [list_events, create_hold, delete_hold, create_event]
+  gmail: [search, read, label, archive, mark_read, create_draft, send]
+  browser: [fetch_url]
+  payment: [prepare_bill]
+
+approval_ttl_minutes: 60

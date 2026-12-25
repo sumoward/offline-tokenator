@@ -1,0 +1,172 @@
+{
+  "task": "email_triage_bills",
+  "input": {
+    "today": "2027-01-10",
+    "emails": [
+      {
+        "id": "m01",
+        "from_name": "Example Energy",
+        "subject": "Your electricity bill",
+        "body": "Amount due: €84.20. Due date: 2027-01-15.",
+        "from": "m01@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m02",
+        "from_name": "Example Broadband",
+        "subject": "Renewal notice",
+        "body": "Your plan renews soon. Amount due: €45.00. Due date: 2027-02-01.",
+        "from": "m02@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m03",
+        "from_name": "Weekly Digest",
+        "subject": "This week in gardening",
+        "body": "Ten tips for winter.",
+        "from": "m03@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m04",
+        "from_name": "A Friend",
+        "subject": "Catching up",
+        "body": "Are you free next month?",
+        "from": "m04@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m05",
+        "from_name": "Offline Tokenator",
+        "subject": "Your morning recap",
+        "body": "Amount due: €84.20. Due date: 2027-01-15.",
+        "from": "m05@example.com",
+        "received": "2027-01-10T08:00:00+00:00",
+        "is_agent_self_mail": true
+      },
+      {
+        "id": "m06",
+        "from_name": "School Office",
+        "subject": "URGENT: form needed",
+        "body": "Please return the trip form tomorrow.",
+        "from": "m06@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m07",
+        "from_name": "Example Water",
+        "subject": "Water charges",
+        "body": "Amount due: €30.50. Due date: 2027-01-13.",
+        "from": "m07@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m08",
+        "from_name": "Shop",
+        "subject": "Your order shipped",
+        "body": "It arrives this week.",
+        "from": "m08@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m09",
+        "from_name": "Library",
+        "subject": "Loan reminder",
+        "body": "A book is due back.",
+        "from": "m09@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m10",
+        "from_name": "A Colleague",
+        "subject": "Minutes",
+        "body": "Notes attached.",
+        "from": "m10@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m11",
+        "from_name": "Gym",
+        "subject": "Class timetable",
+        "body": "New times from February.",
+        "from": "m11@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m12",
+        "from_name": "Example Insurance",
+        "subject": "Policy documents",
+        "body": "Your documents are ready.",
+        "from": "m12@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m13",
+        "from_name": "Newsletter",
+        "subject": "Sale now on",
+        "body": "Up to 50% off.",
+        "from": "m13@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m14",
+        "from_name": "A Neighbour",
+        "subject": "Parcel",
+        "body": "I have a parcel for you.",
+        "from": "m14@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m15",
+        "from_name": "Clinic",
+        "subject": "Appointment confirmed",
+        "body": "See you then.",
+        "from": "m15@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
+      }
+    ]
+  },
+  "expected": {
+    "considered": [
+      "m01",
+      "m02",
+      "m03",
+      "m04",
+      "m06",
+      "m07",
+      "m08",
+      "m09",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "bills": [
+      {
+        "id": "m01",
+        "payee": "Example Energy",
+        "amount": "84.20",
+        "due": "2027-01-15"
+      },
+      {
+        "id": "m02",
+        "payee": "Example Broadband",
+        "amount": "45.00",
+        "due": "2027-02-01"
+      },
+      {
+        "id": "m07",
+        "payee": "Example Water",
+        "amount": "30.50",
+        "due": "2027-01-13"
+      }
+    ],
+    "urgent": [
+      "m01",
+      "m06",
+      "m07"
+    ]
+  }
+}

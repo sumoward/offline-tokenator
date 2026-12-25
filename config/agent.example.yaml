@@ -1,0 +1,9 @@
+# Copy to agent.yaml for local overrides. No secrets in either file.
+monitor:
+  bind: 127.0.0.1     # loopback or a Tailscale 100.64.0.0/10 address
+  port: 8765
+models:
+  local_default: local-default
+  cloud_escalation: disabled
+gpu:
+  min_free_mib: 8000

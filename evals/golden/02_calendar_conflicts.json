@@ -1,0 +1,96 @@
+{
+  "task": "calendar_conflicts",
+  "input": {
+    "events": [
+      {
+        "id": "a",
+        "start": "2027-01-11T09:00:00+00:00",
+        "end": "2027-01-11T10:00:00+00:00",
+        "summary": "Review",
+        "calendar_id": "personal"
+      },
+      {
+        "id": "b",
+        "start": "2027-01-11T09:45:00+00:00",
+        "end": "2027-01-11T10:30:00+00:00",
+        "summary": "Call",
+        "calendar_id": "personal"
+      },
+      {
+        "id": "c",
+        "start": "2027-01-12T14:00:00+00:00",
+        "end": "2027-01-12T15:00:00+00:00",
+        "summary": "Office meeting",
+        "calendar_id": "personal",
+        "location": "Office"
+      },
+      {
+        "id": "d",
+        "start": "2027-01-12T15:00:00+00:00",
+        "end": "2027-01-12T16:00:00+00:00",
+        "summary": "School pickup",
+        "calendar_id": "family",
+        "location": "School",
+        "travel_minutes": 30
+      },
+      {
+        "id": "e",
+        "start": "2027-01-13T11:00:00+00:00",
+        "end": "2027-01-13T12:00:00+00:00",
+        "summary": "Desk block",
+        "calendar_id": "personal",
+        "location": "Office"
+      },
+      {
+        "id": "f",
+        "start": "2027-01-13T12:00:00+00:00",
+        "end": "2027-01-13T13:00:00+00:00",
+        "summary": "Lunch",
+        "calendar_id": "personal",
+        "location": "Office",
+        "travel_minutes": 30
+      },
+      {
+        "id": "g",
+        "start": "2027-01-14T18:00:00+00:00",
+        "end": "2027-01-16T18:00:00+00:00",
+        "summary": "Family visit",
+        "calendar_id": "family"
+      },
+      {
+        "id": "h",
+        "start": "2027-01-15T10:00:00+00:00",
+        "end": "2027-01-15T11:00:00+00:00",
+        "summary": "Dentist",
+        "calendar_id": "personal"
+      },
+      {
+        "id": "i",
+        "start": "2027-01-11",
+        "end": "2027-01-12",
+        "summary": "Birthday",
+        "calendar_id": "family",
+        "all_day": true
+      }
+    ]
+  },
+  "expected": {
+    "conflicts": [
+      [
+        "overlap",
+        "a",
+        "b"
+      ],
+      [
+        "overlap",
+        "g",
+        "h"
+      ],
+      [
+        "travel",
+        "c",
+        "d"
+      ]
+    ]
+  }
+}

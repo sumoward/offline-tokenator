@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.venv/
+config/agent.yaml
+evals/regressions/*
+!evals/regressions/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+.env
