@@ -1,6 +1,7 @@
 import base64
 import http.client
 import json
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -161,3 +162,17 @@ def test_backup_fails_without_a_state_database(tmp_path):
            "RESTIC_REPOSITORY": str(tmp_path / "repo"), "RESTIC_PASSWORD_FILE": str(tmp_path / "pw")}
     result = subprocess.run([ROOT / "scripts/backup.sh"], env=env, capture_output=True, text=True)
     assert result.returncode == 1 and "no state database" in result.stderr
+
+
+@pytest.mark.skipif(not shutil.which("restic"), reason="restic is not installed")
+@pytest.mark.parametrize("repository", ["repo", "local:repo"])
+def test_backup_resolves_relative_restic_paths_from_the_caller(tmp_path, repository):
+    Database(state_db())
+    (tmp_path / "pw").write_text("dummy-test-password\n")
+    env = {"OFFLINE_TOKENATOR_STATE": str(state_db().parent), "PYTHON": sys.executable, "PATH": "/usr/bin:/bin",
+           "HOME": str(tmp_path), "RESTIC_REPOSITORY": repository, "RESTIC_PASSWORD_FILE": "pw"}
+    subprocess.run(["restic", "init"], cwd=tmp_path, env=env, check=True, capture_output=True)
+    subprocess.run([ROOT / "scripts/backup.sh"], cwd=tmp_path, env=env, check=True, capture_output=True)
+    listing = subprocess.run(["restic", "snapshots", "--json"], cwd=tmp_path, env=env, check=True,
+                             capture_output=True, text=True).stdout
+    assert len(json.loads(listing)) == 1

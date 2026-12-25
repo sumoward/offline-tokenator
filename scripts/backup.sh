@@ -4,6 +4,7 @@
 # --dry-run backs up into a throwaway encrypted repository and verifies it.
 set -euo pipefail
 umask 077
+caller="$PWD"
 # A relative state directory means relative to the caller, not the checkout.
 if [[ "${OFFLINE_TOKENATOR_STATE:-/}" != /* ]]; then export OFFLINE_TOKENATOR_STATE="$PWD/$OFFLINE_TOKENATOR_STATE"; fi
 cd "$(dirname "$0")/.."
@@ -20,6 +21,15 @@ if [ "$dry_run" = 0 ] && [ ! -f "$state/state.db" ]; then
   exit 1
 fi
 command -v restic >/dev/null || { echo "restic is not installed" >&2; exit 1; }
+if [ "$dry_run" = 0 ]; then
+  # restic runs from the snapshot directory, so anchor local relative paths to the caller.
+  case "$RESTIC_REPOSITORY" in
+    /* | local:/* | sftp:* | s3:* | b2:* | azure:* | gs:* | swift:* | rest:* | rclone:*) ;;
+    local:*) export RESTIC_REPOSITORY="local:$caller/${RESTIC_REPOSITORY#local:}" ;;
+    *) export RESTIC_REPOSITORY="$caller/$RESTIC_REPOSITORY" ;;
+  esac
+  if [[ "$RESTIC_PASSWORD_FILE" != /* ]]; then export RESTIC_PASSWORD_FILE="$caller/$RESTIC_PASSWORD_FILE"; fi
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/snapshot"
