@@ -9,6 +9,8 @@ import html
 import ipaddress
 import json
 import secrets
+import socket
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -61,11 +63,29 @@ def render(store: ApprovalStore, kill_switch: KillSwitch) -> str:
     )
 
 
-def make_server(address, port, store, ledger, kill_switch, token) -> ThreadingHTTPServer:
+def _drop(connection: socket.socket) -> None:
+    try:
+        connection.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+def make_server(address, port, store, ledger, kill_switch, token, deadline=10.0) -> ThreadingHTTPServer:
     if not is_private_bind(address):
         raise ValueError(f"refusing to bind {address}: use a loopback or Tailscale IPv4 address")
 
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            # Bounds the whole connection, so trickled bytes cannot hold a thread open.
+            self.timer = threading.Timer(deadline, _drop, [self.connection])
+            self.timer.daemon = True
+            self.timer.start()
+
+        def finish(self):
+            self.timer.cancel()
+            super().finish()
+
         def authorised(self) -> bool:
             # The Host check blocks DNS rebinding.
             if self.headers.get("Host") != f"{address}:{self.server.server_port}":

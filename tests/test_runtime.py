@@ -1,6 +1,7 @@
 import base64
 import http.client
 import json
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -130,6 +131,19 @@ def test_monitor_requires_token_host_and_origin(store, ledger, switch):
         assert store.get("a1")["status"] == "approved"
         assert call("POST", "/halt", same_origin, "")[0] == 303
         assert switch.is_active() and store.get("a1")["status"] == "halted"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_monitor_drops_slow_unauthenticated_connections(store, ledger, switch):
+    server = make_server("127.0.0.1", 0, store, ledger, switch, "tok", deadline=0.3)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as client:
+            client.sendall(b"GET / HTTP/1.1\r\n")
+            while client.recv(1024):
+                pass
     finally:
         server.shutdown()
         server.server_close()
