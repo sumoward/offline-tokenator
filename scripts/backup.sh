@@ -5,8 +5,6 @@
 set -euo pipefail
 umask 077
 caller="$PWD"
-# A relative state directory means relative to the caller, not the checkout.
-if [[ "${OFFLINE_TOKENATOR_STATE:-/}" != /* ]]; then export OFFLINE_TOKENATOR_STATE="$PWD/$OFFLINE_TOKENATOR_STATE"; fi
 cd "$(dirname "$0")/.."
 dry_run=0
 case "${1:-}" in
@@ -16,6 +14,10 @@ case "${1:-}" in
 esac
 
 state="${OFFLINE_TOKENATOR_STATE:-$HOME/.local/share/offline-tokenator}"
+if [[ "$state" != /* ]]; then
+  echo "OFFLINE_TOKENATOR_STATE must be an absolute path, got: $state" >&2
+  exit 1
+fi
 if [ "$dry_run" = 0 ] && [ ! -f "$state/state.db" ]; then
   echo "no state database at $state/state.db; nothing backed up" >&2
   exit 1

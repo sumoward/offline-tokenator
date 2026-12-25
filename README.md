@@ -22,7 +22,7 @@ python -m evals.runner --suite all
 | `scripts/healthcheck.sh` | Fails if the monitor port has a public listener |
 | `scripts/backup.sh [--dry-run]` | Encrypted restic backup (needs `restic`) |
 
-State lives in `~/.local/share/offline-tokenator/` (override with `OFFLINE_TOKENATOR_STATE`).
+State lives in `~/.local/share/offline-tokenator/` (override with an absolute `OFFLINE_TOKENATOR_STATE`).
 
 ## Approval rules
 

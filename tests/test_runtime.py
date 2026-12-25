@@ -150,11 +150,13 @@ def test_monitor_drops_slow_unauthenticated_connections(store, ledger, switch):
         server.server_close()
 
 
-def test_kill_switch_script_resolves_relative_state_from_the_caller(tmp_path):
+@pytest.mark.parametrize("command", [["kill-switch.sh", "halt"], ["backup.sh", "--dry-run"], ["healthcheck.sh"]])
+def test_scripts_reject_a_relative_state_directory(tmp_path, command):
     env = {"OFFLINE_TOKENATOR_STATE": "rel-state", "PYTHON": sys.executable, "PATH": "/usr/bin:/bin"}
-    subprocess.run([ROOT / "scripts/kill-switch.sh", "halt"], cwd=tmp_path, env=env, check=True, capture_output=True)
-    assert (tmp_path / "rel-state/KILL").exists()
-    assert not (ROOT / "rel-state").exists()
+    result = subprocess.run([ROOT / "scripts" / command[0], *command[1:]], cwd=tmp_path, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode != 0 and "must be an absolute path" in result.stderr
+    assert not (tmp_path / "rel-state").exists() and not (ROOT / "rel-state").exists()
 
 
 def test_backup_fails_without_a_state_database(tmp_path):
