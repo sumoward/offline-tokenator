@@ -40,6 +40,12 @@ def bind_config() -> tuple[str, int]:
     return monitor["bind"], monitor["port"]
 
 
+def allowed_hosts(address: str, port: int) -> set[str]:
+    """Host header values a browser sends for this server; port 80 is omitted."""
+    hosts = {f"{address}:{port}"}
+    return hosts | {address} if port == 80 else hosts
+
+
 def render(store: ApprovalStore, kill_switch: KillSwitch) -> str:
     esc = html.escape
     items = []
@@ -88,7 +94,7 @@ def make_server(address, port, store, ledger, kill_switch, token, deadline=10.0)
 
         def authorised(self) -> bool:
             # The Host check blocks DNS rebinding.
-            if self.headers.get("Host") != f"{address}:{self.server.server_port}":
+            if self.headers.get("Host") not in allowed_hosts(address, self.server.server_port):
                 self.send_error(421)
                 return False
             scheme, _, encoded = self.headers.get("Authorization", "").partition(" ")

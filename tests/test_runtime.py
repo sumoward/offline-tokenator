@@ -22,7 +22,7 @@ from core.vault import MemoryBackend, Vault, VaultError
 from evals.runner import compare_baseline
 from evals.runner import main as run_evals
 from ui.monitor_approvals.healthcheck import listeners
-from ui.monitor_approvals.server import is_private_bind, make_server
+from ui.monitor_approvals.server import allowed_hosts, is_private_bind, make_server
 
 
 def test_ledger_is_append_only_and_tamper_evident(ledger, db, tmp_path):
@@ -176,3 +176,8 @@ def test_backup_resolves_relative_restic_paths_from_the_caller(tmp_path, reposit
     listing = subprocess.run(["restic", "snapshots", "--json"], cwd=tmp_path, env=env, check=True,
                              capture_output=True, text=True).stdout
     assert len(json.loads(listing)) == 1
+
+
+def test_allowed_hosts_include_the_bare_address_only_on_port_80():
+    assert allowed_hosts("127.0.0.1", 80) == {"127.0.0.1", "127.0.0.1:80"}
+    assert allowed_hosts("127.0.0.1", 8765) == {"127.0.0.1:8765"}
