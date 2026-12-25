@@ -33,3 +33,13 @@ memory/personal/
 .agents/skills/personal/
 evals/regressions/*.personal.json
 evals/baselines/*.personal.json
+
+# Project
+.venv/
+config/agent.yaml
+evals/regressions/*
+!evals/regressions/.gitkeep
+*.db-wal
+*.db-shm
+.agents/
+memory/

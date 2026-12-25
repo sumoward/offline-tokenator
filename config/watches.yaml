@@ -1,0 +1,18 @@
+timezone: Europe/Dublin
+watches:
+  morning_recap:
+    at_local: "07:30"
+    policy: run_once_if_within_window
+    window_end_local: "11:00"
+    needs_gpu: true
+    critical: true
+  calendar_sync:
+    at_local: "06:00"
+    policy: always_catch_up
+  gmail_sync:
+    at_local: "06:00"
+    policy: always_catch_up
+  oauth_health_watch:
+    at_local: "09:00"
+    policy: always_catch_up
+    critical: true
