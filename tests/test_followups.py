@@ -114,7 +114,7 @@ def submit_mail(store, body):
 
 
 def test_rejection_writes_a_sanitised_regression_case(store, tmp_path):
-    seen = submit_mail(store, "Call +353 87 123 4567 or see https://example.com/x")
+    seen = submit_mail(store, "Call +353 " + "87 123 4567 or see https://example.com/x")
     store.decide("a1", "rejected", "brian", seen_sha256=seen, capture=True, category="bad_tone",
                  reason="wrong person, not someone@example.com")
     [path] = (tmp_path / "regressions").iterdir()
@@ -233,7 +233,7 @@ def test_broken_health_check_does_not_hide_the_halt_button(store, switch, isolat
     ("GOCSPX-" + "c" * 28, "google-oauth"),
     ("sk-ant-" + "d" * 30, "llm-api-key"),
     ("pass" + "word = 'hunter2hunter2'", "assigned-secret"),
-    ('{"client_' + 'secret": "abcdefgh1234"}', "assigned-secret"),
+    ('{"client_secret": ' + '"abcdefgh1234"}', "assigned-secret"),
     ("https://user:" + "pw@host.example.com/", "url-password"),
     ("someone@" + "mail-provider.com", "email-address"),
     ("ring +353 " + "87 123 4567", "phone-number"),
