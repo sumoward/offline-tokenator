@@ -154,3 +154,10 @@ def test_kill_switch_script_resolves_relative_state_from_the_caller(tmp_path):
     subprocess.run([ROOT / "scripts/kill-switch.sh", "halt"], cwd=tmp_path, env=env, check=True, capture_output=True)
     assert (tmp_path / "rel-state/KILL").exists()
     assert not (ROOT / "rel-state").exists()
+
+
+def test_backup_fails_without_a_state_database(tmp_path):
+    env = {"OFFLINE_TOKENATOR_STATE": str(tmp_path / "none"), "PATH": "/usr/bin:/bin",
+           "RESTIC_REPOSITORY": str(tmp_path / "repo"), "RESTIC_PASSWORD_FILE": str(tmp_path / "pw")}
+    result = subprocess.run([ROOT / "scripts/backup.sh"], env=env, capture_output=True, text=True)
+    assert result.returncode == 1 and "no state database" in result.stderr

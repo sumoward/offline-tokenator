@@ -7,8 +7,6 @@ umask 077
 # A relative state directory means relative to the caller, not the checkout.
 if [[ "${OFFLINE_TOKENATOR_STATE:-/}" != /* ]]; then export OFFLINE_TOKENATOR_STATE="$PWD/$OFFLINE_TOKENATOR_STATE"; fi
 cd "$(dirname "$0")/.."
-command -v restic >/dev/null || { echo "restic is not installed" >&2; exit 1; }
-
 dry_run=0
 case "${1:-}" in
   --dry-run) dry_run=1 ;;
@@ -17,6 +15,11 @@ case "${1:-}" in
 esac
 
 state="${OFFLINE_TOKENATOR_STATE:-$HOME/.local/share/offline-tokenator}"
+if [ "$dry_run" = 0 ] && [ ! -f "$state/state.db" ]; then
+  echo "no state database at $state/state.db; nothing backed up" >&2
+  exit 1
+fi
+command -v restic >/dev/null || { echo "restic is not installed" >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/snapshot"
