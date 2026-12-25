@@ -1,13 +1,45 @@
+# Byte-compiled / caches
 __pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 *.egg-info/
+dist/
+build/
+
+# Strict public-repo safety: local state, vaults, keys, personal memory & skills
+state.db
+state.db-*
+*.db
+*.sqlite
+*.sqlite3
+*.age
+*.key
+*.pem
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+vault/
+backups/
+.runtime/
+kill_switch.flag
+
+# Personal memory, personal skills, and personal regression captures stay local on Legion
+memory/personal/
+.agents/skills/personal/
+evals/regressions/*.personal.json
+evals/baselines/*.personal.json
+
+# Project
 .venv/
 config/agent.yaml
 evals/regressions/*
 !evals/regressions/.gitkeep
-*.db
 *.db-wal
 *.db-shm
-.env
 .agents/
 memory/
-vault/
