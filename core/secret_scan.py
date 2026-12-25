@@ -64,9 +64,14 @@ def scan_tree(root) -> list[str]:
     root = Path(root)
     listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
     findings = []
-    for name in filter(None, listing.decode("utf-8", "surrogateescape").split("\0")):
+    names = filter(None, listing.decode("utf-8", "surrogateescape").split("\0"))
+    for index, name in enumerate(names, 1):
+        in_name = [rule for _, rule in scan_text(name)]
+        # A name that matches is itself sensitive, so report its position in `git ls-files` instead.
+        label = f"<tracked file #{index}>" if in_name else name
+        findings.extend(f"{label}:0: {rule}" for rule in in_name)
         if forbidden_name(name):
-            findings.append(f"{name}: forbidden-file")
+            findings.append(f"{label}: forbidden-file")
         path = root / name
         if path.is_symlink():
             text = str(path.readlink())
@@ -76,7 +81,7 @@ def scan_tree(root) -> list[str]:
             text = data.decode(encoding, "replace")
         else:
             continue
-        findings.extend(f"{name}:{line - 1}: {rule}" for line, rule in scan_text(f"{name}\n{text}"))
+        findings.extend(f"{label}:{line}: {rule}" for line, rule in scan_text(text))
     return findings
 
 

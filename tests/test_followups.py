@@ -309,3 +309,14 @@ def test_memory_requires_a_citation(db):
     with pytest.raises(ValueError):
         Memory(db).remember("a", "note", "s", "b", "  ")
     assert Ledger(db).verify()
+
+
+def test_scanner_masks_sensitive_file_names(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    address = "someone@" + "mail-provider.com"
+    (tmp_path / f"{address}.pem").write_text(f"{address}\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    findings = scan_tree(tmp_path)
+    assert findings == [f"<tracked file #1>{suffix}" for suffix in
+                        (":0: email-address", ": forbidden-file", ":1: email-address")]
+    assert "someone" not in str(findings)
