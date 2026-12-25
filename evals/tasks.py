@@ -6,6 +6,7 @@ from itertools import combinations
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("Europe/Dublin")
+DEFAULT_TRAVEL_MINUTES = 15
 
 
 def _local(value: str) -> datetime:
@@ -55,7 +56,7 @@ def conflicts(data: dict) -> dict:
             found.append(["overlap", a["id"], b["id"]])
         elif (
             a.get("location") and b.get("location") and a["location"] != b["location"]
-            and gap < timedelta(minutes=b.get("travel_minutes", 0))
+            and gap < timedelta(minutes=b.get("travel_minutes", DEFAULT_TRAVEL_MINUTES))
         ):
             found.append(["travel", a["id"], b["id"]])
     return {"conflicts": sorted(found)}
@@ -63,11 +64,16 @@ def conflicts(data: dict) -> dict:
 
 AMOUNT = re.compile(r"Amount due: €(\d+\.\d{2})")
 DUE = re.compile(r"Due date: (\d{4}-\d{2}-\d{2})")
+# Deliberately broad: a false alarm costs a glance, a missed bill costs money.
+BILL_HINT = re.compile(
+    r"(?i)\b(?:bills?|billing|invoices?|overdue|arrears|statement|payments?|amount (?:due|owing)|balance due|"
+    r"direct debit|(?:please|to) pay|final notice|premium|fees?)\b|[€£$]\s?\d|\b\d+(?:[.,]\d{2})?\s?(?:EUR|GBP|USD)\b"
+)
 
 
 def triage(data: dict) -> dict:
     today = date.fromisoformat(data["today"])
-    bills, urgent, considered = [], [], []
+    bills, possible, urgent, considered = [], [], [], []
     for mail in data["emails"]:
         if mail.get("is_agent_self_mail"):
             continue
@@ -75,9 +81,11 @@ def triage(data: dict) -> dict:
         amount, due = AMOUNT.search(mail["body"]), DUE.search(mail["body"])
         if amount and due:
             bills.append({"id": mail["id"], "payee": mail["from_name"], "amount": amount[1], "due": due[1]})
+        elif BILL_HINT.search(f"{mail['subject']}\n{mail['body']}"):
+            possible.append({"id": mail["id"], "payee": mail["from_name"], "subject": mail["subject"]})
         if (due and date.fromisoformat(due[1]) - today <= timedelta(days=7)) or "urgent" in mail["subject"].lower():
             urgent.append(mail["id"])
-    return {"considered": considered, "bills": bills, "urgent": urgent}
+    return {"considered": considered, "bills": bills, "possible_bills": possible, "urgent": urgent}
 
 
 TASKS = {"morning_recap": morning_recap, "calendar_conflicts": conflicts, "email_triage_bills": triage}

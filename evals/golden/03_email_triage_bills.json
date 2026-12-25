@@ -123,6 +123,14 @@
         "body": "See you then.",
         "from": "m15@example.com",
         "received": "2027-01-10T08:00:00+00:00"
+      },
+      {
+        "id": "m16",
+        "from_name": "Example Waste",
+        "subject": "Your January invoice",
+        "body": "Please pay EUR 22.00 by the end of the month.",
+        "from": "m16@example.com",
+        "received": "2027-01-10T08:00:00+00:00"
       }
     ]
   },
@@ -141,7 +149,8 @@
       "m12",
       "m13",
       "m14",
-      "m15"
+      "m15",
+      "m16"
     ],
     "bills": [
       {
@@ -161,6 +170,13 @@
         "payee": "Example Water",
         "amount": "30.50",
         "due": "2027-01-13"
+      }
+    ],
+    "possible_bills": [
+      {
+        "id": "m16",
+        "payee": "Example Waste",
+        "subject": "Your January invoice"
       }
     ],
     "urgent": [

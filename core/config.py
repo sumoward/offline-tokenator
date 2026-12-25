@@ -2,6 +2,8 @@ from pathlib import Path
 
 import yaml
 
+ROOT = Path(__file__).resolve().parents[1]
+
 
 class ConfigError(ValueError):
     pass
@@ -32,3 +34,9 @@ def load_yaml(path) -> dict:
     if not isinstance(data, dict):
         raise ConfigError(f"{path} must contain a mapping")
     return data
+
+
+def agent_config() -> dict:
+    """config/agent.yaml if present, else the example file."""
+    path = ROOT / "config/agent.yaml"
+    return load_yaml(path if path.exists() else ROOT / "config/agent.example.yaml")

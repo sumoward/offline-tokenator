@@ -4,6 +4,7 @@ import json
 import uuid
 from datetime import datetime, timedelta
 
+from core import regressions
 from core.actions import OPERATIONS, ActionRequest
 from core.canonical import canonical_json
 from core.ledger import Database, Ledger, utcnow
@@ -35,10 +36,11 @@ class ApprovalError(Exception):
 
 
 class ApprovalStore:
-    def __init__(self, db: Database, ttl_minutes: int = 60, clock=utcnow):
+    def __init__(self, db: Database, ttl_minutes: int = 60, clock=utcnow, regressions_dir=regressions.DIRECTORY):
         self.db = db
         self.ttl = timedelta(minutes=ttl_minutes)
         self.clock = clock
+        self.regressions_dir = regressions_dir
         with db.lock:
             db.conn.executescript(SCHEMA)
 
@@ -57,12 +59,15 @@ class ApprovalStore:
                 (request.action_id, canonical_json(request.to_dict()), request.binding_hash()),
             )
 
-    def decide(self, action_id, decision, decided_by, *, seen_sha256, edited=None, reason=None, capture=False):
+    def decide(self, action_id, decision, decided_by, *, seen_sha256, edited=None, reason=None, capture=False,
+               category=regressions.UNCATEGORISED):
         if decided_by != APPROVER:
             raise ApprovalError("unauthorised_approver")
         if decision not in DECISIONS or (decision == "edited_and_approved") != (edited is not None):
             raise ApprovalError("invalid_decision")
         if edited is not None and edited.action_id != action_id:
+            raise ApprovalError("invalid_decision")
+        if category not in (*regressions.TAXONOMY, regressions.UNCATEGORISED):
             raise ApprovalError("invalid_decision")
         now = self.clock()
         with self.db.transaction() as conn:
@@ -71,7 +76,8 @@ class ApprovalStore:
                 raise ApprovalError("not_pending")
             if row["binding_sha256"] != seen_sha256:
                 raise ApprovalError("payload_tampered")
-            request = edited or ActionRequest.from_dict(json.loads(row["request_json"]))
+            proposed = ActionRequest.from_dict(json.loads(row["request_json"]))
+            request = edited or proposed
             approval_id = f"appr_{uuid.uuid4().hex}"
             conn.execute(
                 "UPDATE approvals SET status = ?, approval_id = ?, decided_by = ?, decided_at_utc = ?, "
@@ -82,6 +88,12 @@ class ApprovalStore:
                     canonical_json(request.to_dict()), request.binding_hash(), reason, int(capture), action_id,
                 ),
             )
+        if capture and decision != "approved":
+            # Written after the commit, so a disk error can never undo a rejection.
+            try:
+                regressions.capture(self.regressions_dir, proposed, decision, category, reason, edited)
+            except OSError as exc:
+                raise ApprovalError("regression_capture_failed") from exc
         return approval_id
 
     def consume(self, request: ActionRequest) -> str:

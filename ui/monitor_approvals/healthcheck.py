@@ -3,7 +3,10 @@
 import subprocess
 import sys
 
+from core.health import FAIL, report
 from core.kill_switch import KillSwitch
+from core.ledger import Database
+from core.paths import state_db
 from ui.monitor_approvals.server import bind_config, is_private_bind
 
 
@@ -33,7 +36,10 @@ def main() -> int:
     print(f"{'FAIL public listener ' + ', '.join(public) if public else 'ok no public listener'} on port {port}"
           f" ({'listening' if found else 'monitor not running'})")
     print(f"kill switch: {'HALTED' if KillSwitch().is_active() else 'running'}")
-    print("oauth: no tokens configured in M0")
+    db = Database(state_db()) if state_db().exists() else None
+    for level, message in report(db):
+        print(f"{level} {message}")
+        ok = ok and level != FAIL
     return 0 if ok else 1
 
 

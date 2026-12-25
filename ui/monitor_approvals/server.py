@@ -16,11 +16,13 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from core.approvals import APPROVER, ApprovalError, ApprovalStore
-from core.config import load_yaml
+from core.config import agent_config
+from core.health import report
 from core.kill_switch import KillSwitch
 from core.ledger import Database, Ledger
 from core.paths import state_db
 from core.policy_gate import Policy
+from core.regressions import TAXONOMY, UNCATEGORISED
 
 ROOT = Path(__file__).resolve().parents[2]
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
@@ -35,8 +37,7 @@ def is_private_bind(address: str) -> bool:
 
 
 def bind_config() -> tuple[str, int]:
-    path = ROOT / "config/agent.yaml"
-    monitor = load_yaml(path if path.exists() else ROOT / "config/agent.example.yaml")["monitor"]
+    monitor = agent_config()["monitor"]
     return monitor["bind"], monitor["port"]
 
 
@@ -48,6 +49,7 @@ def allowed_hosts(address: str, port: int) -> set[str]:
 
 def render(store: ApprovalStore, kill_switch: KillSwitch) -> str:
     esc = html.escape
+    categories = "".join(f"<option>{name}</option>" for name in (UNCATEGORISED, *TAXONOMY))
     items = []
     for row in store.pending():
         request = json.loads(row["request_json"])
@@ -57,15 +59,18 @@ def render(store: ApprovalStore, kill_switch: KillSwitch) -> str:
             f"<input type=hidden name=seen value='{esc(row['binding_sha256'])}'>"
             "<input name=reason placeholder='Rejection reason'>"
             "<label><input type=checkbox name=capture>Capture as regression</label>"
+            f"<select name=category>{categories}</select>"
             "<button name=decision value=approved>Approve</button>"
             "<button name=decision value=rejected>Reject</button></form></li>"
         )
+    health = "".join(f"<li>{esc(level)} {esc(message)}</li>" for level, message in report(store.db))
     state = "HALTED" if kill_switch.is_active() else "running"
     return (
         "<!doctype html><meta charset=utf-8><title>Approvals</title>"
         f"<h1>Approvals</h1><p>Agent: {state}</p>"
         "<form method=post action=/halt><button>Halt everything</button></form>"
         f"<ul>{''.join(items) or '<li>Nothing pending</li>'}</ul>"
+        f"<h2>Health</h2><ul>{health}</ul>"
     )
 
 
@@ -140,6 +145,7 @@ def make_server(address, port, store, ledger, kill_switch, token, deadline=10.0)
                     store.decide(
                         form["action_id"], form["decision"], APPROVER, seen_sha256=form["seen"],
                         reason=form.get("reason"), capture="capture" in form,
+                        category=form.get("category", UNCATEGORISED),
                     )
                 else:
                     return self.send_error(404)
