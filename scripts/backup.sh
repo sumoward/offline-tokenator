@@ -4,6 +4,8 @@
 # --dry-run backs up into a throwaway encrypted repository and verifies it.
 set -euo pipefail
 umask 077
+# A relative state directory means relative to the caller, not the checkout.
+if [[ "${OFFLINE_TOKENATOR_STATE:-/}" != /* ]]; then export OFFLINE_TOKENATOR_STATE="$PWD/$OFFLINE_TOKENATOR_STATE"; fi
 cd "$(dirname "$0")/.."
 command -v restic >/dev/null || { echo "restic is not installed" >&2; exit 1; }
 

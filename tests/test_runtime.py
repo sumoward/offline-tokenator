@@ -147,3 +147,10 @@ def test_monitor_drops_slow_unauthenticated_connections(store, ledger, switch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_kill_switch_script_resolves_relative_state_from_the_caller(tmp_path):
+    env = {"OFFLINE_TOKENATOR_STATE": "rel-state", "PYTHON": sys.executable, "PATH": "/usr/bin:/bin"}
+    subprocess.run([ROOT / "scripts/kill-switch.sh", "halt"], cwd=tmp_path, env=env, check=True, capture_output=True)
+    assert (tmp_path / "rel-state/KILL").exists()
+    assert not (ROOT / "rel-state").exists()
