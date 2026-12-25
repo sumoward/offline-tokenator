@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encrypted restic backup of the state database, memory notes and regressions.
+# Encrypted restic backup of the state database, sign-in dates, memory notes and regressions.
 # Real run needs RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE.
 # --dry-run backs up into a throwaway encrypted repository and verifies it.
 set -euo pipefail
@@ -44,6 +44,7 @@ if os.path.exists(source):
     sqlite3.connect(source).backup(dst)
 assert dst.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 PY
+if [ -f "$state/oauth_tokens.json" ]; then cp "$state/oauth_tokens.json" "$work/snapshot/"; fi
 if [ -d "$state/memory" ]; then cp -R "$state/memory" "$work/snapshot/memory"; fi
 if [ -d evals/regressions ]; then cp -R evals/regressions "$work/snapshot/regressions"; fi
 

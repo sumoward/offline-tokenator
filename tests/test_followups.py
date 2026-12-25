@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 from datetime import timedelta
@@ -320,3 +321,18 @@ def test_scanner_masks_sensitive_file_names(tmp_path):
     assert findings == [f"<tracked file #1>{suffix}" for suffix in
                         (":0: email-address", ": forbidden-file", ":1: email-address")]
     assert "someone" not in str(findings)
+
+
+@pytest.mark.skipif(not shutil.which("restic"), reason="restic is not installed")
+def test_backup_includes_sign_in_dates(tmp_path):
+    Database(state_db())
+    health.record_token("gmail")
+    (tmp_path / "pw").write_text("dummy-test-password\n")
+    env = {"OFFLINE_TOKENATOR_STATE": str(state_db().parent), "PYTHON": sys.executable, "PATH": "/usr/bin:/bin",
+           "HOME": str(tmp_path), "RESTIC_REPOSITORY": str(tmp_path / "repo"),
+           "RESTIC_PASSWORD_FILE": str(tmp_path / "pw")}
+    for command in (["restic", "init"], [ROOT / "scripts/backup.sh"]):
+        subprocess.run(command, env=env, check=True, capture_output=True)
+    restored = subprocess.run(["restic", "dump", "latest", "/oauth_tokens.json"], env=env, check=True,
+                              capture_output=True, text=True).stdout
+    assert "issued_at_utc" in json.loads(restored)["gmail"]
