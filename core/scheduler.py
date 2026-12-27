@@ -171,10 +171,10 @@ def default_m1_jobs(ledger: Ledger, watches) -> dict:
     return jobs
 
 
-def run_once(
+def build_scheduler(
     *, db_path=None, watches_path=None, kill_switch_path=None, gpu_lock=None, jobs=None, clock=utcnow
-) -> dict[str, str]:
-    """Run one supervised scheduler pass using configured watches and local state."""
+) -> tuple[Scheduler, list[Watch], dict]:
+    """Build a supervised scheduler with configured watches and local jobs."""
     from core.cache import Cache
     from core.config import ROOT, agent_config, load_yaml
     from core.gpu_lock import GpuLock
@@ -191,6 +191,17 @@ def run_once(
     zone, watches = load_watches(load_yaml(watches_path or (ROOT / "config/watches.yaml")))
     scheduler = Scheduler(cache, ledger, kill_switch, gpu_lock, zone, clock=clock)
     active_jobs = jobs if jobs is not None else default_m1_jobs(ledger, watches)
+    return scheduler, watches, active_jobs
+
+
+def run_once(
+    *, db_path=None, watches_path=None, kill_switch_path=None, gpu_lock=None, jobs=None, clock=utcnow
+) -> dict[str, str]:
+    """Run one supervised scheduler pass using configured watches and local state."""
+    scheduler, watches, active_jobs = build_scheduler(
+        db_path=db_path, watches_path=watches_path, kill_switch_path=kill_switch_path,
+        gpu_lock=gpu_lock, jobs=jobs, clock=clock,
+    )
     return scheduler.run_due(watches, active_jobs)
 
 
@@ -222,8 +233,9 @@ def main(argv=None) -> int:
         signal.signal(signal.SIGTERM, _handle_stop)
         signal.signal(signal.SIGINT, _handle_stop)
 
+    scheduler, watches, active_jobs = build_scheduler()
     while True:
-        results = run_once()
+        results = scheduler.run_due(watches, active_jobs)
         print(json.dumps(results, sort_keys=True), flush=True)
         if not args.loop or stop:
             return 0
