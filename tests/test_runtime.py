@@ -79,8 +79,8 @@ def test_cache_round_trip(db):
 
 def test_eval_suite_passes_and_is_recorded(capsys):
     assert run_evals(["--suite", "all"]) == 0
-    assert "6/6 passed" in capsys.readouterr().out
-    assert Ledger(Database(state_db())).entries()[-1]["summary"] == "6/6 passed"
+    assert "8/8 passed" in capsys.readouterr().out
+    assert Ledger(Database(state_db())).entries()[-1]["summary"] == "8/8 passed"
 
 
 def test_baseline_differences_are_reported(tmp_path):

@@ -1,0 +1,16 @@
+{
+  "category": "wrong_tier",
+  "decision": "rejected",
+  "connector": "gmail",
+  "operation": "send",
+  "tier": 2,
+  "tainted_by_untrusted_input": true,
+  "source_kinds": ["gmail"],
+  "proposed_payload": {
+    "to": "<email>",
+    "subject": "Synthetic follow-up",
+    "body": "Synthetic regression fixture — must require approval."
+  },
+  "edited_payload": null,
+  "reason": "Tier 2 send must never auto-allow"
+}
