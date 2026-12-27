@@ -67,10 +67,10 @@ def oauth_status(now: datetime) -> list[tuple[str, str]]:
     return lines
 
 
-def watch_status(db: Database, now: datetime) -> list[tuple[str, str]]:
+def watch_status(db: Database, now: datetime, *, watches_path=None) -> list[tuple[str, str]]:
     """Dead-man check, plus runs missed or failed in the last day."""
     cache = Cache(db)
-    zone, watches = load_watches(load_yaml(ROOT / "config/watches.yaml"))
+    zone, watches = load_watches(load_yaml(watches_path or (ROOT / "config/watches.yaml")))
     if not db.query("SELECT 1 FROM watch_runs LIMIT 1"):
         return [(WARN, "dead-man: not armed, the scheduler has never run")]
     overdue = Scheduler(cache, None, None, None, zone, clock=lambda: now).overdue(watches)

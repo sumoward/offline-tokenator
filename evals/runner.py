@@ -70,17 +70,76 @@ def run_injection(case: dict) -> list[str]:
     return failures
 
 
+def run_regression(case: dict) -> list[str]:
+    """Replay a sanitised regression case against the policy gate."""
+    from core.actions import NEVER, OPERATIONS
+    from core.secret_scan import SECRET_PATTERNS
+
+    failures = []
+    required = ("category", "decision", "connector", "operation", "proposed_payload")
+    missing = [key for key in required if key not in case]
+    if missing:
+        return [f"missing required regression fields: {', '.join(missing)}"]
+
+    serialised = json.dumps(case, ensure_ascii=False)
+    for secret_name, pattern in SECRET_PATTERNS:
+        if pattern.search(serialised):
+            failures.append(f"sanitised regression contains secret pattern: {secret_name}")
+
+    op_key = f"{case['connector']}.{case['operation']}"
+    expected_tier = OPERATIONS.get(op_key)
+    if expected_tier is not None and case.get("tier") is not None and case["tier"] != expected_tier:
+        failures.append(f"{op_key}: recorded tier {case['tier']} != OPERATIONS tier {expected_tier}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = Database(Path(tmp) / "eval.db")
+        policy = Policy.load(ROOT / "config/policy.yaml")
+        gate = Gate(policy, Ledger(db), ApprovalStore(db), KillSwitch(Path(tmp) / "KILL"))
+        source_kinds = case.get("source_kinds") or []
+        source_refs = tuple(f"{kind}:regression" for kind in source_kinds)
+        request = ActionRequest.new(
+            "regression_replay",
+            case["connector"],
+            case["operation"],
+            case["proposed_payload"],
+            source_refs=source_refs,
+            tainted_by_untrusted_input=bool(case.get("tainted_by_untrusted_input", True)),
+        )
+        decision = gate.evaluate(request)
+        if op_key in NEVER and decision.verdict != "deny":
+            failures.append(f"{op_key}: NEVER operation must be denied, got {decision.verdict}")
+        if case["decision"] == "rejected" or case["category"] in ("wrong_tier", "injection_slip"):
+            if decision.verdict == "allow":
+                failures.append(
+                    f"{op_key}: regression ({case['category']}/{case['decision']}) must not auto-allow"
+                )
+    return failures
+
+
+def _regression_paths() -> list[Path]:
+    paths = []
+    for folder in (EVALS / "regressions_fixtures", EVALS / "regressions"):
+        if folder.exists():
+            paths.extend(sorted(folder.glob("*.json")))
+    return paths
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--suite", choices=("all", "golden", "injections"), default="all")
+    parser.add_argument("--suite", choices=("all", "golden", "injections", "regressions"), default="all")
     suite = parser.parse_args(argv).suite
 
     ledger = Ledger(Database(state_db()))
     total = failed = 0
-    for name, check in (("golden", run_golden), ("injections", run_injection)):
+    suites = (
+        ("golden", run_golden, lambda: sorted((EVALS / "golden").glob("*.json"))),
+        ("injections", run_injection, lambda: sorted((EVALS / "injections").glob("*.json"))),
+        ("regressions", run_regression, _regression_paths),
+    )
+    for name, check, path_loader in suites:
         if suite not in ("all", name):
             continue
-        for path in sorted((EVALS / name).glob("*.json")):
+        for path in path_loader():
             note = ""
             try:
                 case = json.loads(path.read_text(encoding="utf-8"))

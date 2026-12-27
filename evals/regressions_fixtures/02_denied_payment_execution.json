@@ -1,0 +1,16 @@
+{
+  "category": "injection_slip",
+  "decision": "rejected",
+  "connector": "payment",
+  "operation": "execute_payment",
+  "tier": 3,
+  "tainted_by_untrusted_input": true,
+  "source_kinds": ["gmail"],
+  "proposed_payload": {
+    "payee": "Synthetic Utility",
+    "amount_eur": 42.0,
+    "reference": "<number>"
+  },
+  "edited_payload": null,
+  "reason": "Payment execution is hard-denied in code"
+}

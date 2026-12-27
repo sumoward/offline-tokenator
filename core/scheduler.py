@@ -142,3 +142,108 @@ class Scheduler:
             run_id=f"watch:{watch.name}", task_name=watch.name, operation="scheduled_run", tier=0,
             data_classification="local_only", outcome=outcome, failure_code=failure, summary=status,
         )
+
+
+def default_m1_jobs(ledger: Ledger, watches) -> dict:
+    """Safe local-only M1 watch callbacks (no live connectors or external network)."""
+    from core.health import oauth_status
+
+    def _oauth_watch():
+        lines = oauth_status(utcnow())
+        summary = "; ".join(f"{level}: {msg}" for level, msg in lines)
+        ledger.append(
+            run_id="watch:oauth_health_watch", task_name="oauth_health_watch", operation="health_check",
+            tier=0, data_classification="local_only", outcome="ok", summary=summary,
+        )
+
+    def _noop_local(name: str):
+        def _run():
+            ledger.append(
+                run_id=f"watch:{name}", task_name=name, operation="local_noop",
+                tier=0, data_classification="local_only", outcome="ok",
+                summary="m1_pre_connector_noop",
+            )
+        return _run
+
+    jobs = {}
+    for watch in watches:
+        jobs[watch.name] = _oauth_watch if watch.name == "oauth_health_watch" else _noop_local(watch.name)
+    return jobs
+
+
+def build_scheduler(
+    *, db_path=None, watches_path=None, kill_switch_path=None, gpu_lock=None, jobs=None, clock=utcnow
+) -> tuple[Scheduler, list[Watch], dict]:
+    """Build a supervised scheduler with configured watches and local jobs."""
+    from core.cache import Cache
+    from core.config import ROOT, agent_config, load_yaml
+    from core.gpu_lock import GpuLock
+    from core.ledger import Database
+    from core.paths import state_db
+
+    db = Database(db_path or state_db())
+    ledger = Ledger(db)
+    cache = Cache(db)
+    kill_switch = KillSwitch(kill_switch_path) if kill_switch_path is not None else KillSwitch()
+    if gpu_lock is None:
+        min_free = agent_config().get("gpu", {}).get("min_free_mib", 8000)
+        gpu_lock = GpuLock(min_free_mib=min_free)
+    zone, watches = load_watches(load_yaml(watches_path or (ROOT / "config/watches.yaml")))
+    scheduler = Scheduler(cache, ledger, kill_switch, gpu_lock, zone, clock=clock)
+    active_jobs = jobs if jobs is not None else default_m1_jobs(ledger, watches)
+    return scheduler, watches, active_jobs
+
+
+def run_once(
+    *, db_path=None, watches_path=None, kill_switch_path=None, gpu_lock=None, jobs=None, clock=utcnow
+) -> dict[str, str]:
+    """Run one supervised scheduler pass using configured watches and local state."""
+    scheduler, watches, active_jobs = build_scheduler(
+        db_path=db_path, watches_path=watches_path, kill_switch_path=kill_switch_path,
+        gpu_lock=gpu_lock, jobs=jobs, clock=clock,
+    )
+    return scheduler.run_due(watches, active_jobs)
+
+
+def main(argv=None) -> int:
+    import argparse
+    import json
+    import signal
+    import sys
+    import time as time_mod
+
+    parser = argparse.ArgumentParser(description="Run Offline Tokenator supervised watch scheduler.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true", help="Run a single due-watch pass and exit (default).")
+    mode.add_argument("--loop", action="store_true", help="Poll watches continuously until SIGINT/SIGTERM.")
+    parser.add_argument("--interval-seconds", type=int, default=60, help="Sleep interval for --loop (min 5s).")
+    args = parser.parse_args(argv)
+
+    if args.loop and args.interval_seconds < 5:
+        print("interval-seconds must be >= 5", file=sys.stderr)
+        return 2
+
+    stop = False
+
+    def _handle_stop(_signum, _frame):
+        nonlocal stop
+        stop = True
+
+    if args.loop:
+        signal.signal(signal.SIGTERM, _handle_stop)
+        signal.signal(signal.SIGINT, _handle_stop)
+
+    scheduler, watches, active_jobs = build_scheduler()
+    while True:
+        results = scheduler.run_due(watches, active_jobs)
+        print(json.dumps(results, sort_keys=True), flush=True)
+        if not args.loop or stop:
+            return 0
+        for _ in range(args.interval_seconds):
+            if stop:
+                return 0
+            time_mod.sleep(1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
