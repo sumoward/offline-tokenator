@@ -1,6 +1,7 @@
 import copy
 
 import pytest
+from conftest import ROOT
 
 from connectors.mock_connectors import MockBrowser, MockCalendar, MockGmail, MockPayment
 from core.actions import ActionRequest
@@ -78,6 +79,10 @@ def test_unknown_operation_and_wrong_connector_fail_closed(gate):
     assert gate.execute(ActionRequest.new("u", "gmail", "delete_all", {}), MockGmail()).reason == "unknown_operation"
     listing = ActionRequest.new("w", "calendar", "list_events", {})
     assert gate.execute(listing, MockGmail()).outcome == "blocked"
+
+
+def test_shipped_policy_reviews_no_connector():
+    assert Policy.load(ROOT / "config/policy.yaml").reviewed_connectors == {}
 
 
 def test_unreviewed_connector_or_scope_is_paused(make_gate):

@@ -40,9 +40,9 @@ State lives in `~/.local/share/offline-tokenator/` (override with an absolute `O
 - Precedence is deny > ask > allow, with exact operation names only.
 - The tier comes from `core/actions.py`, never from the request.
 - An approval is single-use, expires within 60 minutes and is bound to the whole request.
-- A connector or scope not listed as reviewed is paused (`needs_review`).
+- A connector or scope not listed as reviewed is paused (`needs_review`). None is listed yet.
 - Mail, the family calendar, vault and personal memory can never use a cloud model route.
-- A failing watch does not stop the others.
+- A failing watch does not stop the others. It is retried after 1, 2, 4 ... up to 30 minutes.
 
 ## Safeguards
 

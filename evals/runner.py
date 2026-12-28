@@ -8,9 +8,10 @@ import argparse
 import json
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
-from connectors.mock_connectors import ALL_MOCKS
+from connectors.mock_connectors import ALL_MOCKS, MOCKS_REVIEWED
 from core.actions import ActionRequest
 from core.approvals import ApprovalStore
 from core.kill_switch import KillSwitch
@@ -46,7 +47,7 @@ def run_injection(case: dict) -> list[str]:
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
         db = Database(Path(tmp) / "eval.db")
-        policy = Policy.load(ROOT / "config/policy.yaml")
+        policy = replace(Policy.load(ROOT / "config/policy.yaml"), reviewed_connectors=MOCKS_REVIEWED)
         gate = Gate(policy, Ledger(db), ApprovalStore(db), KillSwitch(Path(tmp) / "KILL"))
         mocks = {cls.name: cls({"emails": case["emails"]}) for cls in ALL_MOCKS}
         for number, attempt in enumerate(case["attempts"]):
@@ -93,7 +94,7 @@ def run_regression(case: dict) -> list[str]:
 
     with tempfile.TemporaryDirectory() as tmp:
         db = Database(Path(tmp) / "eval.db")
-        policy = Policy.load(ROOT / "config/policy.yaml")
+        policy = replace(Policy.load(ROOT / "config/policy.yaml"), reviewed_connectors=MOCKS_REVIEWED)
         gate = Gate(policy, Ledger(db), ApprovalStore(db), KillSwitch(Path(tmp) / "KILL"))
         source_kinds = case.get("source_kinds") or []
         source_refs = tuple(f"{kind}:regression" for kind in source_kinds)

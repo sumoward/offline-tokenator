@@ -11,11 +11,8 @@ allowed_auto_tasks: []
 # Exact hostnames that untrusted content may cause a fetch from.
 domain_allowlist: []
 
-# A connector or scope missing here is paused as needs_review.
-reviewed_connectors:
-  calendar: [list_events, create_hold, delete_hold, create_event]
-  gmail: [search, read, label, archive, mark_read, create_draft, send]
-  browser: [fetch_url]
-  payment: [prepare_bill]
+# A connector or scope missing here is paused as needs_review. Nothing is reviewed yet:
+# add one connector's scopes, such as gmail: [search, read], when Brian has reviewed it.
+reviewed_connectors: {}
 
 approval_ttl_minutes: 60

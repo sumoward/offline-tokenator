@@ -43,3 +43,6 @@ class MockPayment(MockConnector):
 
 
 ALL_MOCKS = (MockCalendar, MockGmail, MockBrowser, MockPayment)
+
+# For tests and evals only. config/policy.yaml ships with nothing reviewed.
+MOCKS_REVIEWED = {cls.name: cls.scopes for cls in ALL_MOCKS}
