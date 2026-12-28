@@ -48,7 +48,8 @@ class Scheduler:
         self.gpu_lock = gpu_lock
         self.zone = zone
         self.clock = clock
-        self._gpu_backoff = {}
+        self._backoff = {}
+        self._halt_logged = set()
 
     def due_at(self, watch: Watch) -> datetime:
         now = self.clock().astimezone(self.zone)
@@ -68,8 +69,12 @@ class Scheduler:
 
     def _run(self, watch, job):
         if self.kill_switch.is_active():
-            self._log(watch, "halted", "halted", "halted_by_kill_switch")
+            # Once per halt, so a long halt does not fill the ledger.
+            if watch.name not in self._halt_logged:
+                self._log(watch, "halted", "halted", "halted_by_kill_switch")
+                self._halt_logged.add(watch.name)
             return "halted"
+        self._halt_logged.discard(watch.name)
         now = self.clock()
         due = self.due_at(watch)
         key = due.astimezone(ZoneInfo("UTC")).isoformat()
@@ -82,18 +87,16 @@ class Scheduler:
                 self._save(watch.name, key, None, "missed_skipped")
                 self._log(watch, "missed_skipped", "blocked", "missed_window")
                 return "missed_skipped"
+        slot, _, retry_at = self._backoff.get(watch.name, (key, 0, now))
+        if slot == key and now < retry_at:
+            return "deferred"
         if watch.needs_gpu:
-            attempts, retry_at = self._gpu_backoff.get(watch.name, (0, now))
-            if now < retry_at:
-                return "deferred"
             with self.gpu_lock.background() as free:
                 if not free:
-                    delay = timedelta(minutes=min(2 ** attempts, 30))
-                    self._gpu_backoff[watch.name] = (attempts + 1, now + delay)
+                    self._back_off(watch, key)
                     self._save(watch.name, key, None, "yielded_gpu")
                     self._log(watch, "yielded_gpu", "blocked", "yielded_gpu")
                     return "yielded_gpu"
-                self._gpu_backoff.pop(watch.name, None)
                 return self._invoke(watch, job, due, key, previous)
         return self._invoke(watch, job, due, key, previous)
 
@@ -104,14 +107,22 @@ class Scheduler:
                 raise LookupError("no job registered")
             job()
         except Exception as exc:
+            self._back_off(watch, key)
             self._save(watch.name, key, started, "failed")
             self._log(watch, "failed", "failed", type(exc).__name__)
             return "failed"
+        self._backoff.pop(watch.name, None)
         late = previous is not None or started - due > timedelta(minutes=15)
         status = "caught_up" if late else "ok"
         self._save(watch.name, key, started, status)
         self._log(watch, status, "ok", None)
         return status
+
+    def _back_off(self, watch, key):
+        """Wait 1, 2, 4 ... up to 30 minutes before trying this due slot again."""
+        slot, attempts, _ = self._backoff.get(watch.name, (key, 0, None))
+        attempts = attempts if slot == key else 0
+        self._backoff[watch.name] = (key, attempts + 1, self.clock() + timedelta(minutes=min(2 ** attempts, 30)))
 
     def overdue(self, watches, max_age=timedelta(hours=26)) -> list[str]:
         """Dead-man check: critical watches with no successful run within max_age."""

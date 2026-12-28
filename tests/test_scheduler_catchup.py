@@ -40,8 +40,37 @@ def test_always_catch_up_runs_late_and_failures_do_not_stop_others(scheduler, cl
 
     results = scheduler.run_due([RECAP, SYNC], {"calendar_sync": boom, "morning_recap": boom})
     assert results == {"morning_recap": "missed_skipped", "calendar_sync": "failed"}
+    clock.advance(minutes=1)
     assert scheduler.run_due([SYNC], {"calendar_sync": lambda: None}) == {"calendar_sync": "caught_up"}
     assert "secret detail" not in str(ledger.entries())
+
+
+def test_failing_job_backs_off_and_starts_afresh_the_next_day(scheduler, clock, ledger):
+    calls = []
+
+    def boom():
+        calls.append(1)
+        raise RuntimeError
+
+    for _ in range(60):
+        scheduler.run_due([SYNC], {"calendar_sync": boom})
+        clock.advance(minutes=1)
+    # Tried at minutes 0, 1, 3, 7, 15 and 31 rather than 60 times.
+    assert len(calls) == len(ledger.entries()) == 6
+    clock.advance(days=1)
+    assert scheduler.run_due([SYNC], {"calendar_sync": boom}) == {"calendar_sync": "failed"}
+    clock.advance(minutes=1)
+    assert scheduler.run_due([SYNC], {"calendar_sync": lambda: None}) == {"calendar_sync": "caught_up"}
+
+
+def test_each_halt_is_logged_once_per_watch(scheduler, switch, ledger, clock):
+    for _ in range(2):
+        switch.halt()
+        for _ in range(30):
+            assert scheduler.run_due([SYNC], {"calendar_sync": pytest.fail}) == {"calendar_sync": "halted"}
+        switch.resume()
+        scheduler.run_due([SYNC], {"calendar_sync": lambda: None})
+    assert [e["outcome"] for e in ledger.entries()] == ["halted", "ok", "halted"]
 
 
 def test_kill_switch_halts_scheduled_runs_until_resumed(scheduler, switch, ledger):

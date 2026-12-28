@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from connectors.mock_connectors import MOCKS_REVIEWED
 from core.approvals import ApprovalStore
 from core.config import load_yaml
 from core.kill_switch import KillSwitch
@@ -56,7 +57,7 @@ def switch(tmp_path):
 
 @pytest.fixture
 def policy_data():
-    return load_yaml(ROOT / "config/policy.yaml")
+    return {**load_yaml(ROOT / "config/policy.yaml"), "reviewed_connectors": MOCKS_REVIEWED}
 
 
 @pytest.fixture
